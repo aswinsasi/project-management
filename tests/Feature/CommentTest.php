@@ -12,8 +12,6 @@ class CommentTest extends TestCase
 {
     use RefreshDatabase;
 
-    // ── Add Comment ────────────────────────────────────────
-
     public function test_authenticated_user_can_add_comment(): void
     {
         $user = User::factory()->create();
@@ -25,6 +23,10 @@ class CommentTest extends TestCase
             ]);
 
         $response->assertStatus(201)
+            ->assertJson([
+                'success' => true,
+                'message' => 'Comment added successfully.',
+            ])
             ->assertJsonPath('data.body', 'This is a test comment.');
 
         $this->assertDatabaseHas('comments', [
@@ -43,10 +45,9 @@ class CommentTest extends TestCase
             ->postJson("/api/tasks/{$task->id}/comments", []);
 
         $response->assertStatus(422)
-            ->assertJsonValidationErrors(['body']);
+            ->assertJson(['success' => false, 'message' => 'Validation failed.'])
+            ->assertJsonStructure(['errors' => ['body']]);
     }
-
-    // ── List Comments ──────────────────────────────────────
 
     public function test_can_list_task_comments(): void
     {
@@ -58,6 +59,8 @@ class CommentTest extends TestCase
             ->getJson("/api/tasks/{$task->id}/comments");
 
         $response->assertStatus(200)
+            ->assertJson(['success' => true])
+            ->assertJsonStructure(['success', 'message', 'data', 'meta'])
             ->assertJsonCount(5, 'data');
     }
 
@@ -69,6 +72,20 @@ class CommentTest extends TestCase
             'body' => 'Unauthorized comment.',
         ]);
 
-        $response->assertStatus(401);
+        $response->assertStatus(401)
+            ->assertJson(['success' => false]);
+    }
+
+    public function test_returns_404_for_comment_on_nonexistent_task(): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)
+            ->postJson('/api/tasks/99999/comments', [
+                'body' => 'Comment on ghost task.',
+            ]);
+
+        $response->assertStatus(404)
+            ->assertJson(['success' => false]);
     }
 }

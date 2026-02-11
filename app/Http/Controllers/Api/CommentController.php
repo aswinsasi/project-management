@@ -6,14 +6,15 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreCommentRequest;
 use App\Http\Resources\CommentResource;
 use App\Models\Task;
+use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 
 class CommentController extends Controller
 {
+    use ApiResponse;
+
     /**
      * GET /api/tasks/{task}/comments
-     *
-     * Lists all comments for a task with user info.
      */
     public function index(Task $task): JsonResponse
     {
@@ -22,20 +23,15 @@ class CommentController extends Controller
             ->latest()
             ->paginate(15);
 
-        return response()->json([
-            'data' => CommentResource::collection($comments),
-            'meta' => [
-                'current_page' => $comments->currentPage(),
-                'last_page'    => $comments->lastPage(),
-                'total'        => $comments->total(),
-            ],
-        ]);
+        return $this->success(
+            data: CommentResource::collection($comments),
+            message: 'Comments retrieved successfully.',
+            meta: $this->paginationMeta($comments)
+        );
     }
 
     /**
      * POST /api/tasks/{task}/comments
-     *
-     * Any authenticated user can add a comment to a task.
      */
     public function store(StoreCommentRequest $request, Task $task): JsonResponse
     {
@@ -44,9 +40,10 @@ class CommentController extends Controller
             'user_id' => $request->user()->id,
         ]);
 
-        return response()->json([
-            'message' => 'Comment added successfully.',
-            'data'    => new CommentResource($comment->load('user')),
-        ], 201);
+        return $this->success(
+            data: new CommentResource($comment->load('user')),
+            message: 'Comment added successfully.',
+            code: 201
+        );
     }
 }

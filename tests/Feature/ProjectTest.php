@@ -18,18 +18,19 @@ class ProjectTest extends TestCase
         $user = User::factory()->create();
         Project::factory()->count(3)->create();
 
-        $response = $this->actingAs($user)
-            ->getJson('/api/projects');
+        $response = $this->actingAs($user)->getJson('/api/projects');
 
         $response->assertStatus(200)
-            ->assertJsonStructure(['data', 'meta']);
+            ->assertJson(['success' => true])
+            ->assertJsonStructure(['success', 'message', 'data', 'meta']);
     }
 
     public function test_unauthenticated_user_cannot_list_projects(): void
     {
         $response = $this->getJson('/api/projects');
 
-        $response->assertStatus(401);
+        $response->assertStatus(401)
+            ->assertJson(['success' => false]);
     }
 
     // ── Show Project ───────────────────────────────────────
@@ -43,7 +44,21 @@ class ProjectTest extends TestCase
             ->getJson("/api/projects/{$project->id}");
 
         $response->assertStatus(200)
+            ->assertJson(['success' => true])
             ->assertJsonPath('data.id', $project->id);
+    }
+
+    public function test_returns_404_for_nonexistent_project(): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->getJson('/api/projects/99999');
+
+        $response->assertStatus(404)
+            ->assertJson([
+                'success' => false,
+                'message' => 'Project not found.',
+            ]);
     }
 
     // ── Create Project (Admin Only) ────────────────────────
@@ -61,6 +76,10 @@ class ProjectTest extends TestCase
             ]);
 
         $response->assertStatus(201)
+            ->assertJson([
+                'success' => true,
+                'message' => 'Project created successfully.',
+            ])
             ->assertJsonPath('data.title', 'New Project');
 
         $this->assertDatabaseHas('projects', ['title' => 'New Project']);
@@ -77,7 +96,8 @@ class ProjectTest extends TestCase
                 'end_date'   => '2024-06-30',
             ]);
 
-        $response->assertStatus(403);
+        $response->assertStatus(403)
+            ->assertJson(['success' => false]);
     }
 
     public function test_regular_user_cannot_create_project(): void
@@ -91,7 +111,8 @@ class ProjectTest extends TestCase
                 'end_date'   => '2024-06-30',
             ]);
 
-        $response->assertStatus(403);
+        $response->assertStatus(403)
+            ->assertJson(['success' => false]);
     }
 
     // ── Update Project (Admin Only) ────────────────────────
@@ -107,6 +128,7 @@ class ProjectTest extends TestCase
             ]);
 
         $response->assertStatus(200)
+            ->assertJson(['success' => true])
             ->assertJsonPath('data.title', 'Updated Title');
     }
 
@@ -120,7 +142,12 @@ class ProjectTest extends TestCase
         $response = $this->actingAs($admin)
             ->deleteJson("/api/projects/{$project->id}");
 
-        $response->assertStatus(200);
+        $response->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'message' => 'Project deleted successfully.',
+            ]);
+
         $this->assertDatabaseMissing('projects', ['id' => $project->id]);
     }
 
@@ -134,10 +161,11 @@ class ProjectTest extends TestCase
             ->postJson('/api/projects', [
                 'title'      => 'Test Project',
                 'start_date' => '2024-06-30',
-                'end_date'   => '2024-01-01', // end before start
+                'end_date'   => '2024-01-01',
             ]);
 
         $response->assertStatus(422)
-            ->assertJsonValidationErrors(['end_date']);
+            ->assertJson(['success' => false, 'message' => 'Validation failed.'])
+            ->assertJsonStructure(['errors' => ['end_date']]);
     }
 }

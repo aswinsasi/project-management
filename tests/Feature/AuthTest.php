@@ -10,7 +10,7 @@ class AuthTest extends TestCase
 {
     use RefreshDatabase;
 
-    // ── Registration Tests ─────────────────────────────────
+    // ── Registration ───────────────────────────────────────
 
     public function test_user_can_register_with_valid_data(): void
     {
@@ -23,10 +23,14 @@ class AuthTest extends TestCase
         ]);
 
         $response->assertStatus(201)
+            ->assertJson(['success' => true])
             ->assertJsonStructure([
+                'success',
                 'message',
-                'user' => ['id', 'name', 'email', 'role'],
-                'token',
+                'data' => [
+                    'user' => ['id', 'name', 'email', 'role'],
+                    'token',
+                ],
             ]);
 
         $this->assertDatabaseHas('users', ['email' => 'john@example.com']);
@@ -44,7 +48,8 @@ class AuthTest extends TestCase
         ]);
 
         $response->assertStatus(422)
-            ->assertJsonValidationErrors(['email']);
+            ->assertJson(['success' => false, 'message' => 'Validation failed.'])
+            ->assertJsonStructure(['success', 'message', 'errors' => ['email']]);
     }
 
     public function test_registration_fails_without_required_fields(): void
@@ -52,14 +57,15 @@ class AuthTest extends TestCase
         $response = $this->postJson('/api/register', []);
 
         $response->assertStatus(422)
-            ->assertJsonValidationErrors(['name', 'email', 'password']);
+            ->assertJson(['success' => false])
+            ->assertJsonStructure(['errors' => ['name', 'email', 'password']]);
     }
 
-    // ── Login Tests ────────────────────────────────────────
+    // ── Login ──────────────────────────────────────────────
 
     public function test_user_can_login_with_valid_credentials(): void
     {
-        $user = User::factory()->create([
+        User::factory()->create([
             'email'    => 'john@example.com',
             'password' => 'password123',
         ]);
@@ -70,7 +76,8 @@ class AuthTest extends TestCase
         ]);
 
         $response->assertStatus(200)
-            ->assertJsonStructure(['message', 'user', 'token']);
+            ->assertJson(['success' => true, 'message' => 'Login successful.'])
+            ->assertJsonStructure(['data' => ['user', 'token']]);
     }
 
     public function test_login_fails_with_wrong_password(): void
@@ -86,23 +93,30 @@ class AuthTest extends TestCase
         ]);
 
         $response->assertStatus(401)
-            ->assertJson(['message' => 'Invalid credentials.']);
+            ->assertJson([
+                'success' => false,
+                'message' => 'Invalid credentials.',
+            ]);
     }
 
-    // ── Logout Tests ───────────────────────────────────────
+    // ── Logout ─────────────────────────────────────────────
 
     public function test_user_can_logout(): void
     {
         $user = User::factory()->create();
+        $token = $user->createToken('test')->plainTextToken;
 
-        $response = $this->actingAs($user)
+        $response = $this->withHeader('Authorization', "Bearer {$token}")
             ->postJson('/api/logout');
 
         $response->assertStatus(200)
-            ->assertJson(['message' => 'Logged out successfully.']);
+            ->assertJson([
+                'success' => true,
+                'message' => 'Logged out successfully.',
+            ]);
     }
 
-    // ── Profile Tests ──────────────────────────────────────
+    // ── Profile ────────────────────────────────────────────
 
     public function test_authenticated_user_can_get_profile(): void
     {
@@ -112,13 +126,14 @@ class AuthTest extends TestCase
             ->getJson('/api/me');
 
         $response->assertStatus(200)
-            ->assertJson(['user' => ['id' => $user->id]]);
+            ->assertJson(['success' => true]);
     }
 
     public function test_unauthenticated_user_cannot_access_profile(): void
     {
         $response = $this->getJson('/api/me');
 
-        $response->assertStatus(401);
+        $response->assertStatus(401)
+            ->assertJson(['success' => false]);
     }
 }

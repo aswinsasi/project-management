@@ -38,6 +38,8 @@ class TaskTest extends TestCase
             ->getJson("/api/projects/{$this->project->id}/tasks");
 
         $response->assertStatus(200)
+            ->assertJson(['success' => true])
+            ->assertJsonStructure(['success', 'message', 'data', 'meta'])
             ->assertJsonCount(3, 'data');
     }
 
@@ -56,6 +58,7 @@ class TaskTest extends TestCase
             ->getJson("/api/projects/{$this->project->id}/tasks?status=pending");
 
         $response->assertStatus(200)
+            ->assertJson(['success' => true])
             ->assertJsonCount(1, 'data');
     }
 
@@ -74,6 +77,10 @@ class TaskTest extends TestCase
             ]);
 
         $response->assertStatus(201)
+            ->assertJson([
+                'success' => true,
+                'message' => 'Task created and assigned successfully.',
+            ])
             ->assertJsonPath('data.title', 'New Task');
 
         $this->assertDatabaseHas('tasks', ['title' => 'New Task']);
@@ -88,7 +95,8 @@ class TaskTest extends TestCase
                 'assigned_to' => $this->user->id,
             ]);
 
-        $response->assertStatus(403);
+        $response->assertStatus(403)
+            ->assertJson(['success' => false]);
     }
 
     // ── Update Task ────────────────────────────────────────
@@ -106,6 +114,7 @@ class TaskTest extends TestCase
             ]);
 
         $response->assertStatus(200)
+            ->assertJson(['success' => true])
             ->assertJsonPath('data.status', 'in-progress');
     }
 
@@ -122,6 +131,7 @@ class TaskTest extends TestCase
             ]);
 
         $response->assertStatus(200)
+            ->assertJson(['success' => true])
             ->assertJsonPath('data.status', 'done');
     }
 
@@ -138,7 +148,8 @@ class TaskTest extends TestCase
                 'status' => 'done',
             ]);
 
-        $response->assertStatus(403);
+        $response->assertStatus(403)
+            ->assertJson(['success' => false]);
     }
 
     // ── Delete Task (Manager Only) ─────────────────────────
@@ -150,7 +161,26 @@ class TaskTest extends TestCase
         $response = $this->actingAs($this->manager)
             ->deleteJson("/api/tasks/{$task->id}");
 
-        $response->assertStatus(200);
+        $response->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'message' => 'Task deleted successfully.',
+            ]);
+
         $this->assertDatabaseMissing('tasks', ['id' => $task->id]);
+    }
+
+    // ── 404 Not Found ──────────────────────────────────────
+
+    public function test_returns_404_for_nonexistent_task(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/tasks/99999');
+
+        $response->assertStatus(404)
+            ->assertJson([
+                'success' => false,
+                'message' => 'Task not found.',
+            ]);
     }
 }

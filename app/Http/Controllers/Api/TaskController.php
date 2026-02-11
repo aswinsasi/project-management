@@ -9,20 +9,20 @@ use App\Http\Resources\TaskResource;
 use App\Models\Project;
 use App\Models\Task;
 use App\Services\TaskAssignmentService;
+use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class TaskController extends Controller
 {
+    use ApiResponse;
+
     public function __construct(
         private TaskAssignmentService $taskAssignmentService
     ) {}
 
     /**
      * GET /api/projects/{project}/tasks
-     *
-     * Lists all tasks for a given project. Supports filtering by
-     * ?status=pending and ?search=keyword via CommonQueryScopes trait.
      */
     public function index(Request $request, Project $project): JsonResponse
     {
@@ -38,14 +38,11 @@ class TaskController extends Controller
 
         $tasks = $query->latest()->paginate(15);
 
-        return response()->json([
-            'data' => TaskResource::collection($tasks),
-            'meta' => [
-                'current_page' => $tasks->currentPage(),
-                'last_page'    => $tasks->lastPage(),
-                'total'        => $tasks->total(),
-            ],
-        ]);
+        return $this->success(
+            data: TaskResource::collection($tasks),
+            message: 'Tasks retrieved successfully.',
+            meta: $this->paginationMeta($tasks)
+        );
     }
 
     /**
@@ -55,16 +52,14 @@ class TaskController extends Controller
     {
         $task->load(['project', 'assignee', 'comments.user']);
 
-        return response()->json([
-            'data' => new TaskResource($task),
-        ]);
+        return $this->success(
+            data: new TaskResource($task),
+            message: 'Task retrieved successfully.'
+        );
     }
 
     /**
-     * POST /api/projects/{project}/tasks (manager only - via middleware)
-     *
-     * Creates a task using the TaskAssignmentService which handles
-     * validation and sends a notification to the assigned user.
+     * POST /api/projects/{project}/tasks
      */
     public function store(StoreTaskRequest $request, Project $project): JsonResponse
     {
@@ -73,40 +68,40 @@ class TaskController extends Controller
             $request->validated()
         );
 
-        return response()->json([
-            'message' => 'Task created and assigned successfully.',
-            'data'    => new TaskResource($task->load('assignee')),
-        ], 201);
+        return $this->success(
+            data: new TaskResource($task->load('assignee')),
+            message: 'Task created and assigned successfully.',
+            code: 201
+        );
     }
 
     /**
-     * PUT /api/tasks/{task} (manager or assigned user - via UpdateTaskRequest authorize())
+     * PUT /api/tasks/{task}
      */
     public function update(UpdateTaskRequest $request, Task $task): JsonResponse
     {
         $oldAssignee = $task->assigned_to;
         $task->update($request->validated());
 
-        // If assignee changed, send notification to new user
         if ($request->has('assigned_to') && $request->assigned_to != $oldAssignee) {
             $this->taskAssignmentService->notifyAssignee($task->fresh());
         }
 
-        return response()->json([
-            'message' => 'Task updated successfully.',
-            'data'    => new TaskResource($task->fresh(['project', 'assignee'])),
-        ]);
+        return $this->success(
+            data: new TaskResource($task->fresh(['project', 'assignee'])),
+            message: 'Task updated successfully.'
+        );
     }
 
     /**
-     * DELETE /api/tasks/{task} (manager only - via middleware)
+     * DELETE /api/tasks/{task}
      */
     public function destroy(Task $task): JsonResponse
     {
         $task->delete();
 
-        return response()->json([
-            'message' => 'Task deleted successfully.',
-        ]);
+        return $this->success(
+            message: 'Task deleted successfully.'
+        );
     }
 }
